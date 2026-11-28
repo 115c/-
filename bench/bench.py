@@ -1,48 +1,29 @@
-"""特征构建性能对比：朴素实现 vs 优化实现。
-
-输出 SPEEDUP=<浮点数>。
-"""
+"""同一批文档、同一词表、同一输出规模下比较两种 bigram 查表实现。"""
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
-from pipeline import build_vocab, load_docs, split_by_document, vectorize  # noqa: E402
+from pipeline import build_vocab, load_docs, vectorize  # noqa: E402
 
 
-def naive_pipeline() -> int:
-    """朴素实现：每次调用都从磁盘/生成器重新取数、重建词表、再向量化。"""
-    docs = load_docs()                    # 生成 2000 条语料
-    train, valid = split_by_document(docs)
-    vocab = build_vocab(docs)             # 全量重建
-    _ = vectorize(train, vocab)
-    out = vectorize(valid, vocab)
-    return len(out)
-
-
-def optimized_pipeline() -> int:
-    """优化实现：调用方预先加载并复用（假设语料与词表已就绪）。"""
-    # 复用已构建的全局语料与词表（由调用方准备）
-    docs = _CACHE["docs"]
-    vocab = _CACHE["vocab"]
-    _ = vectorize(docs[:1600], vocab)
-    out = vectorize(docs[1600:], vocab)
-    return len(out)
-
-
-_CACHE: dict = {}
-
-
-def prepare() -> None:
-    docs = load_docs()
-    _CACHE["docs"] = docs
-    _CACHE["vocab"] = build_vocab(docs)
+def optimized_vectorize(docs: list[dict], vocab: dict[str, int]) -> list[tuple[list[int], str]]:
+    out = []
+    for d in docs:
+        text = d["text"]
+        ids = [vocab[ch] for ch in text if ch in vocab]
+        for i in range(len(text) - 1):
+            idx = vocab.get(text[i:i + 2])
+            if idx is not None:
+                ids.append(idx)
+        out.append((ids, d["label"]))
+    return out
 
 
 def timed(fn) -> float:
-    t0 = time.perf_counter()
+    start = time.perf_counter()
     fn()
-    return time.perf_counter() - t0
+    return time.perf_counter() - start
 
 
 def median(xs: list[float]) -> float:
@@ -51,15 +32,21 @@ def median(xs: list[float]) -> float:
 
 
 def main() -> None:
-    prepare()
-    slows, fasts = [], []
-    for _ in range(3):
-        slows.append(timed(naive_pipeline))
-        fasts.append(timed(optimized_pipeline))
-    slow, fast = median(slows), median(fasts)
-    print(f"NAIVE_SECONDS={slow:.4f}  (runs={[round(x,4) for x in slows]})")
-    print(f"OPTIMIZED_SECONDS={fast:.4f}  (runs={[round(x,4) for x in fasts]})")
-    print(f"SPEEDUP={slow / fast:.2f}x")
+    docs = load_docs()
+    vocab = build_vocab(docs)
+    # 预热两边；每轮均处理完全相同的 2000 条文档
+    baseline_output = vectorize(docs, vocab)
+    optimized_output = optimized_vectorize(docs, vocab)
+    assert baseline_output == optimized_output, "optimized vectorizer changed feature output"
+    baseline, optimized = [], []
+    for _ in range(5):
+        baseline.append(timed(lambda: vectorize(docs, vocab)))
+        optimized.append(timed(lambda: optimized_vectorize(docs, vocab)))
+    a, b = median(baseline), median(optimized)
+    print(f"BASELINE_SECONDS={a:.6f} RUNS={[round(x, 6) for x in baseline]}")
+    print(f"OPTIMIZED_SECONDS={b:.6f} RUNS={[round(x, 6) for x in optimized]}")
+    print(f"SPEEDUP={a / b:.2f}x")
+    print("WORKLOAD=2000 docs on both sides; same vocab and features")
 
 
 if __name__ == "__main__":

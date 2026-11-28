@@ -52,3 +52,21 @@ def vectorize(docs: list[dict], vocab: dict[str, int]) -> list[tuple[list[int], 
                 ids.append(vocab[key])
         out.append((ids, d["label"]))
     return out
+
+
+def split_by_template(docs: list[dict], templates_per_intent_valid: int = 2,
+                     seed: int = 11) -> tuple[list[dict], list[dict]]:
+    """按模板分组留出验证集，确保同一模板不会跨集合。"""
+    rng = random.Random(seed)
+    by_intent: dict[str, set[str]] = {}
+    for d in docs:
+        intent = d["template_id"].split("#", 1)[0]
+        by_intent.setdefault(intent, set()).add(d["template_id"])
+    valid_templates: set[str] = set()
+    for templates in by_intent.values():
+        ordered = sorted(templates)
+        rng.shuffle(ordered)
+        valid_templates.update(ordered[:templates_per_intent_valid])
+    train = [d for d in docs if d["template_id"] not in valid_templates]
+    valid = [d for d in docs if d["template_id"] in valid_templates]
+    return train, valid

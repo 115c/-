@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
-from pipeline import build_vocab, load_docs, split_by_document, vectorize  # noqa: E402
+from pipeline import build_vocab, load_docs, split_by_document, split_by_template, vectorize  # noqa: E402
 
 
 def test_split_sizes():
@@ -37,3 +37,12 @@ def test_labels_are_known():
     from gen_data import INTENTS
     docs = load_docs()
     assert {d["label"] for d in docs} <= set(INTENTS)
+
+
+def test_templates_do_not_cross_split():
+    docs = load_docs()
+    train, valid = split_by_template(docs)
+    train_ids = {d["template_id"] for d in train}
+    valid_ids = {d["template_id"] for d in valid}
+    assert train_ids.isdisjoint(valid_ids)
+    assert len(valid) == 500
