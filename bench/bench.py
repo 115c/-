@@ -43,7 +43,7 @@ def main() -> None:
         baseline.append(timed(lambda: vectorize(docs, vocab)))
         optimized.append(timed(lambda: optimized_vectorize(docs, vocab)))
     a, b = median(baseline), median(optimized)
-    print(f"BASELINE_SECONDS={a:.6f} RUNS={[round(x, 6) for x in baseline}}")
+    print(f"BASELINE_SECONDS={a:.6f} RUNS={[round(x, 6) for x in baseline]}")
     print(f"OPTIMIZED_SECONDS={b:.6f} RUNS={[round(x, 6) for x in optimized]}")
     print(f"SPEEDUP={a / b:.2f}x")
     print("WORKLOAD=2000 docs on both sides; same vocab and features")
