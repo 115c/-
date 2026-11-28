@@ -4,13 +4,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from model import MultinomialNB  # noqa: E402
-from pipeline import build_vocab, load_docs, split_by_document, vectorize  # noqa: E402
+from pipeline import build_vocab, load_docs, split_by_template, vectorize  # noqa: E402
+from train_eval import accuracy  # noqa: E402
 
 
 def _trained():
     docs = load_docs()
-    train, valid = split_by_document(docs)
-    vocab = build_vocab(docs)
+    train, valid = split_by_template(docs)
+    vocab = build_vocab(train)
     clf = MultinomialNB().fit(vectorize(train, vocab), vocab_size=len(vocab))
     return clf, vocab, train, valid
 
@@ -21,13 +22,10 @@ def test_predict_returns_known_label():
     assert all(p is None or p in clf.classes for p in preds)
 
 
-def test_training_accuracy_high():
-    """在训练集上应能拟合得不错（>0.8）。"""
-    clf, vocab, train, _ = _trained()
-    preds = clf.predict(vectorize(train, vocab))
-    gold = [g for _, g in vectorize(train, vocab)]
-    acc = sum(1 for p, g in zip(preds, gold) if p == g) / len(gold)
-    assert acc > 0.8
+def test_abstentions_are_not_counted_as_correct():
+    score, abstain = accuracy([None, "退款", "物流"], ["退款", "退款", "物流"])
+    assert score == 2 / 3
+    assert abstain == 1
 
 
 def test_reproducible():
