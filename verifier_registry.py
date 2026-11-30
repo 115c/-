@@ -23,6 +23,7 @@ except Exception:  # pragma: no cover - fail closed when dependency is absent
 
 REGISTRY_VERSION = 1
 SINGLE_OPERATOR_REGISTRY_VERSION = 2
+INDEPENDENT_REGISTRY_VERSION = 3
 REGISTRY_ID = "five-pillars-evidence-verifier-registry"
 MAX_REGISTRY_LIFETIME_SECONDS = 366 * 24 * 60 * 60
 MAX_ANCHOR_AGE_SECONDS = 366 * 24 * 60 * 60
@@ -99,10 +100,14 @@ def _validate_verifier_records(
     for issuer, record in verifiers.items():
         if not isinstance(issuer, str) or not issuer.strip() or not isinstance(record, dict):
             return {}, "verifier_record_invalid"
-        if registry_version == REGISTRY_VERSION:
+        if registry_version in {REGISTRY_VERSION, INDEPENDENT_REGISTRY_VERSION}:
             if set(record) != {"status", "roles", "identity_verification", "evidence_types", "keys"}:
                 return {}, "verifier_record_schema_invalid"
-            trust_mode = "registered_issuer"
+            trust_mode = (
+                "independent_verifier"
+                if registry_version == INDEPENDENT_REGISTRY_VERSION
+                else "registered_issuer"
+            )
         elif registry_version == SINGLE_OPERATOR_REGISTRY_VERSION:
             if set(record) != {
                 "status", "roles", "trust_mode", "identity_verification", "evidence_types", "keys"
@@ -144,6 +149,32 @@ def _validate_verifier_records(
             verification_class = "registered_issuer_not_independence_proven"
             principal_id = None
             independence_status = "not_established"
+        elif registry_version == INDEPENDENT_REGISTRY_VERSION:
+            expected_identity_fields = {
+                "method", "record_ref", "approved_by", "approved_at",
+                "principal_id", "approved_by_principal_id", "independence_status",
+            }
+            if set(identity) != expected_identity_fields:
+                return {}, "verifier_identity_record_invalid"
+            if identity.get("method") not in {
+                "in_person", "organization_directory", "video_call", "qualified_third_party"
+            }:
+                return {}, "verifier_identity_method_invalid"
+            string_fields = (
+                "record_ref", "approved_by", "principal_id", "approved_by_principal_id",
+            )
+            if any(not isinstance(identity.get(k), str) or not identity[k].strip()
+                   for k in string_fields):
+                return {}, "verifier_identity_record_incomplete"
+            if identity.get("approved_by") == issuer:
+                return {}, "verifier_identity_self_approval_forbidden"
+            if identity["principal_id"] == identity["approved_by_principal_id"]:
+                return {}, "verifier_identity_independence_not_established"
+            if identity.get("independence_status") != "independent":
+                return {}, "verifier_identity_independence_not_established"
+            verification_class = "independent_verifier"
+            principal_id = identity["principal_id"]
+            independence_status = "independent"
         else:
             expected_identity_fields = {
                 "method", "record_ref", "approved_by", "approved_at", "principal_id",
@@ -196,7 +227,7 @@ def _validate_verifier_records(
                 public_bytes = base64.b64decode(key_record["public_key"], validate=True)
             except Exception:
                 return {}, "verifier_public_key_encoding_invalid"
-            if registry_version == SINGLE_OPERATOR_REGISTRY_VERSION:
+            if registry_version in {SINGLE_OPERATOR_REGISTRY_VERSION, INDEPENDENT_REGISTRY_VERSION}:
                 if len(public_bytes) != 32:
                     return {}, "verifier_public_key_length_invalid"
                 if root_public_bytes is None or public_bytes == root_public_bytes:
@@ -247,7 +278,9 @@ def load_registry(
         registry_fields = registry_fields | {"root_admin"}
     if set(registry) != registry_fields:
         return {}, "registry_schema_invalid", {}
-    if registry_version not in {REGISTRY_VERSION, SINGLE_OPERATOR_REGISTRY_VERSION}:
+    if registry_version not in {
+        REGISTRY_VERSION, SINGLE_OPERATOR_REGISTRY_VERSION, INDEPENDENT_REGISTRY_VERSION
+    }:
         return {}, "registry_version_unsupported", {}
     if registry.get("registry_id") != REGISTRY_ID:
         return {}, "registry_id_invalid", {}
@@ -314,12 +347,14 @@ def load_registry(
         "registry_version": registry_version,
         "trust_mode": (
             "single_operator_dual_role" if registry_version == SINGLE_OPERATOR_REGISTRY_VERSION
+            else "independent_verifier" if registry_version == INDEPENDENT_REGISTRY_VERSION
             else "registered_issuer"
         ),
         "root_admin_role_id": root_admin.get("role_id") if isinstance(root_admin, dict) else None,
         "operator_principal_id": root_admin.get("principal_id") if isinstance(root_admin, dict) else None,
         "independence_status": (
             "not_independent_self_review" if registry_version == SINGLE_OPERATOR_REGISTRY_VERSION
+            else "independent" if registry_version == INDEPENDENT_REGISTRY_VERSION
             else "not_established"
         ),
     }
