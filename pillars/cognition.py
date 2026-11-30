@@ -326,8 +326,12 @@ def examine(task):
         detail.get("verification_class") == "single_operator_self_review"
         for detail in evidence_details
     )
+    has_independent_review = bool(evidence_details) and all(
+        detail.get("independent_review") is True for detail in evidence_details
+    )
     basis_classification = (
         "single_operator_self_review" if has_single_operator_review
+        else "independent_verifier" if all_evidence_verified and has_independent_review
         else "registered_issuer_independence_not_proven" if all_evidence_verified
         else "unverified_or_mixed"
     )

@@ -73,6 +73,8 @@ def _gate_basis(task, cognition_record, risk_levels):
         reason = "当前核验记录不具备独立复核证明，不能用于高风险任务"
     elif ok and basis_classification == "single_operator_self_review":
         reason = "单人自核验通过；不构成独立第三方复核，仅限低风险流程"
+    elif ok and independent_review_satisfied:
+        reason = "独立核验者凭证通过；独立复核条件满足"
     elif ok:
         reason = "注册核验凭证通过；独立性尚需按身份来源另行确认"
     else:

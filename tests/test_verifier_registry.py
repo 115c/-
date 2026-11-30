@@ -33,6 +33,116 @@ class TestVerifierRegistry(unittest.TestCase):
         self.assertEqual(metadata["active_verifier_count"], 1)
         self.assertTrue(verifiers["test-verifier"]["identity_registration_validated_by_registry"])
 
+    def write_independent_registry(self, principal_id="reviewer-person-02",
+                                   approved_by_principal_id="admin-person-01"):
+        import hashlib
+        from verifier_registry import (
+            INDEPENDENT_REGISTRY_VERSION, REGISTRY_ID, verifier_key_id,
+        )
+
+        now = int(time.time())
+        root = self.material["root_private_key"]
+        public = raw_public(self.verifier_key)
+        key_id = verifier_key_id(public)
+        record = {
+            "status": "active",
+            "roles": ["evidence_verifier"],
+            "identity_verification": {
+                "method": "organization_directory",
+                "record_ref": "INDEPENDENT-IDENTITY-REVIEW-001",
+                "approved_by": "offline-root-admin",
+                "approved_by_principal_id": approved_by_principal_id,
+                "principal_id": principal_id,
+                "approved_at": now - 10,
+                "independence_status": "independent",
+            },
+            "evidence_types": ["D"],
+            "keys": {
+                key_id: {
+                    "public_key": base64.b64encode(public).decode("ascii"),
+                    "status": "active",
+                    "not_before": now - 60,
+                    "not_after": now + 86400,
+                }
+            },
+        }
+        payload = {
+            "registry_version": INDEPENDENT_REGISTRY_VERSION,
+            "registry_id": REGISTRY_ID,
+            "sequence": 2,
+            "issued_at": now - 5,
+            "expires_at": now + 86400,
+            "verifiers": {"independent-reviewer-role": record},
+        }
+        registry = {
+            **payload,
+            "signature": base64.b64encode(root.sign(canonical_json(payload))).decode("ascii"),
+        }
+        digest = hashlib.sha256(canonical_json(registry)).hexdigest()
+        anchor_payload = {
+            "registry_id": REGISTRY_ID,
+            "sequence": 2,
+            "registry_sha256": digest,
+            "issued_at": now - 4,
+        }
+        anchor = {
+            **anchor_payload,
+            "signature": base64.b64encode(root.sign(canonical_json(anchor_payload))).decode("ascii"),
+        }
+        self.material["registry_path"].write_text(
+            json.dumps(registry), encoding="utf-8"
+        )
+        self.material["anchor_path"].write_text(
+            json.dumps(anchor), encoding="utf-8"
+        )
+        return key_id
+
+    def test_independent_registry_v3_satisfies_high_risk_review(self):
+        from pillars import cognition, decision
+        from tests.verifier_test_utils import signed_receipt
+
+        key_id = self.write_independent_registry()
+        verifiers, error, metadata = self.load()
+        self.assertIsNone(error)
+        self.assertEqual(metadata["registry_version"], 3)
+        self.assertEqual(metadata["trust_mode"], "independent_verifier")
+        self.assertEqual(metadata["independence_status"], "independent")
+        verifier = verifiers["independent-reviewer-role"]
+        self.assertEqual(verifier["verification_class"], "independent_verifier")
+        self.assertEqual(verifier["principal_id"], "reviewer-person-02")
+
+        patches = [
+            mock.patch.object(cognition, "TRUSTED_EVIDENCE_KEYS_PATH", self.material["registry_path"]),
+            mock.patch.object(cognition, "TRUSTED_EVIDENCE_ROOT_PUBLIC_KEY_PATH", self.material["root_path"]),
+            mock.patch.object(cognition, "TRUSTED_EVIDENCE_REGISTRY_ANCHOR_PATH", self.material["anchor_path"]),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+        proposition = "high risk claim with independent review"
+        evidence = {"type": "D", "source": "independent-review", "reference": "record-002"}
+        evidence["verification_receipt"] = signed_receipt(
+            evidence, proposition, self.verifier_key,
+            "independent-reviewer-role", key_id,
+        )
+        task = {
+            "content": proposition, "source": "test", "action": "delete",
+            "evidence": [evidence],
+        }
+        ok, reason, detail = decision._gate_basis(task, {}, {"delete": "S1"})
+        self.assertTrue(ok, reason)
+        self.assertTrue(detail["independent_review_satisfied"])
+        self.assertEqual(detail["basis_classification"], "independent_verifier")
+
+    def test_independent_registry_rejects_same_approver_and_verifier_principal(self):
+        self.write_independent_registry(
+            principal_id="same-person", approved_by_principal_id="same-person"
+        )
+        verifiers, error, _ = self.load()
+        self.assertEqual(verifiers, {})
+        self.assertEqual(error, "verifier_identity_independence_not_established")
+
     def test_legacy_unsigned_verifier_json_is_rejected(self):
         self.material["registry_path"].write_text(json.dumps({"verifiers": {
             "attacker": {"public_key": "AA==", "roles": ["evidence_verifier"], "enabled": True}

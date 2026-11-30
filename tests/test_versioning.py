@@ -155,6 +155,29 @@ class TestVersioning(unittest.TestCase):
         with self.assertRaises(GovernanceError):
             self.gov.approve("P1", self.token("verifier", "verify", "P1"))
 
+    def test_verifier_cannot_approve_own_proposal(self):
+        self.gov.propose("P1", NEW_THRESHOLDS, "身份隔离")
+        self.verify("P1")
+
+        # The verifier key is deliberately granted the authorizer role to
+        # prove that role overlap cannot bypass principal separation.
+        trust = json.loads(self.trust_path.read_text(encoding="utf-8"))
+        trust["principals"]["reviewer-key-01"]["roles"].append("authorizer")
+        self.trust_path.write_text(json.dumps(trust), encoding="utf-8")
+        same_principal_token = self.token(
+            "authorizer", "approve", "P1",
+            principal="reviewer-key-01", key=self.verifier_key,
+        )
+        with self.assertRaisesRegex(GovernanceError, "不同的授权主体"):
+            self.gov.approve("P1", same_principal_token)
+
+        # Rejected identity reuse must not consume the approval nonce.
+        used = self.conn.execute(
+            "SELECT COUNT(*) FROM used_authorizations"
+        ).fetchone()[0]
+        self.assertEqual(used, 1)  # only the verification token was consumed
+        self.assertEqual(self.gov.get_proposal("P1")["status"], "verified")
+
     def test_full_happy_path_applies_new_version(self):
         self.gov.propose("P1", NEW_THRESHOLDS, "收紧ECE阈值")
         self.verify()

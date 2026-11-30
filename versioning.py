@@ -108,7 +108,9 @@ class GovernanceStore:
             (version,)).fetchone()
         return json.loads(row[0])
 
-    def _consume_authorization(self, token, role, action, subject):
+    def _consume_authorization(
+        self, token, role, action, subject, forbidden_principals=None
+    ):
         try:
             payload = verify_token(
                 token, role=role, action=action, subject=subject,
@@ -116,6 +118,9 @@ class GovernanceStore:
             )
         except AuthorizationError as exc:
             raise GovernanceError(str(exc)) from exc
+        forbidden = set(forbidden_principals or ())
+        if payload["principal"] in forbidden:
+            raise GovernanceError("核验者与批准者必须是不同的授权主体")
         try:
             self.conn.execute(
                 "INSERT INTO used_authorizations "
@@ -183,8 +188,12 @@ class GovernanceStore:
         if p["status"] != "verified":
             raise GovernanceError(
                 f"仅 verified 提案可批准，当前 {p['status']}（不能跳过验证/自证通过）")
+        verifier_id = p.get("verifier_id")
+        if not isinstance(verifier_id, str) or not verifier_id.strip():
+            raise GovernanceError("提案缺少有效核验者主体，拒绝批准")
         authorizer = self._consume_authorization(
-            authorization, role="authorizer", action="approve", subject=proposal_id)
+            authorization, role="authorizer", action="approve",
+            subject=proposal_id, forbidden_principals={verifier_id})
         changes = json.loads(p["changes"])
         new_config = dict(self.current_config())
         new_config.update(changes)

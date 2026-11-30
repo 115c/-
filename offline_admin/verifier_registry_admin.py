@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from verifier_registry import (  # noqa: E402
     REGISTRY_ID, REGISTRY_VERSION, SINGLE_OPERATOR_REGISTRY_VERSION,
-    canonical_json, verifier_key_id, _validate_verifier_records,
-    load_registry,
+    INDEPENDENT_REGISTRY_VERSION, canonical_json, verifier_key_id,
+    _validate_verifier_records, load_registry,
 )
 
 
@@ -163,6 +163,12 @@ def cmd_sign_registry(args) -> None:
                 "independence_status": "not_independent_self_review",
             }
         registry_version = SINGLE_OPERATOR_REGISTRY_VERSION
+    elif trust_mode == "independent_verifier":
+        registry_version = INDEPENDENT_REGISTRY_VERSION
+        if not isinstance(verifiers, dict) or not verifiers:
+            raise SystemExit("独立核验者模式必须至少登记一个核验者。")
+        # v3 identity_verification 必须由离线管理员根据真实身份核验结果填写；
+        # _validate_verifier_records 会检查核验者 principal 与批准者 principal 不同。
     elif trust_mode != "registered_issuer":
         raise SystemExit("不支持的 trust mode。")
 
@@ -215,6 +221,10 @@ def cmd_sign_registry(args) -> None:
         print("信任模式：single_operator_dual_role")
         print("核验分类：single_operator_self_review（非独立第三方复核）")
         print("注意：根管理员与核验者是同一 principal 的不同角色，不能声称双人独立制衡。")
+    elif trust_mode == "independent_verifier":
+        print("信任模式：independent_verifier")
+        print("核验分类：independent_verifier（由离线管理员签名确认的独立身份登记）")
+        print("注意：软件验证签名和身份主体分离声明；现实身份真实性仍取决于线下核验流程。")
     print("签发完成。部署时必须由管理员将根公钥、注册表、锚点放入受 ACL 保护的目录。")
 
 
@@ -242,8 +252,9 @@ def main():
     sign.add_argument("--anchor-out", required=True)
     sign.add_argument("--sequence", required=True, type=int)
     sign.add_argument("--valid-days", type=int, default=90)
-    sign.add_argument("--trust-mode", choices=["registered_issuer", "single_operator_dual_role"],
-                      default="registered_issuer")
+    sign.add_argument("--trust-mode", choices=[
+        "registered_issuer", "independent_verifier", "single_operator_dual_role"
+    ], default="registered_issuer")
     sign.add_argument("--root-admin-role-id")
     sign.add_argument("--operator-principal-id")
     sign.add_argument("--operator-declaration-ref")
