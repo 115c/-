@@ -171,5 +171,80 @@ class TestOfflineVerifierAdminTool(unittest.TestCase):
             self.assertFalse(verifier["independence_status"] == "independent")
 
 
+    def test_independent_verifier_mode_signs_v3_registry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            root_private = d / "root-private.pem"
+            root_public = d / "trust_root.pub"
+            verifier_private = d / "verifier-private.pem"
+            verifier_public = d / "verifier-public.txt"
+            password = "unit-test-long-passphrase"
+
+            with mock.patch.object(admin.getpass, "getpass", side_effect=[password, password]), \\
+                 contextlib.redirect_stdout(io.StringIO()):
+                admin.cmd_generate_key(
+                    Namespace(private_key=str(root_private), public_key=str(root_public)),
+                    "根管理员",
+                )
+            with mock.patch.object(admin.getpass, "getpass", side_effect=[password, password]), \\
+                 contextlib.redirect_stdout(io.StringIO()):
+                admin.cmd_generate_key(
+                    Namespace(private_key=str(verifier_private), public_key=str(verifier_public)),
+                    "核验者",
+                )
+
+            public = base64.b64decode(verifier_public.read_text().strip(), validate=True)
+            key_id = verifier_key_id(public)
+            now = int(time.time())
+            source = {
+                "verifiers": {
+                    "independent-reviewer-role": {
+                        "status": "active",
+                        "roles": ["evidence_verifier"],
+                        "identity_verification": {
+                            "method": "organization_directory",
+                            "record_ref": "ADMIN-TOOL-INDEPENDENT-REVIEW-001",
+                            "approved_by": "offline-root-admin",
+                            "approved_by_principal_id": "admin-person-01",
+                            "principal_id": "reviewer-person-02",
+                            "approved_at": now - 10,
+                            "independence_status": "independent",
+                        },
+                        "evidence_types": ["D"],
+                        "keys": {
+                            key_id: {
+                                "public_key": base64.b64encode(public).decode("ascii"),
+                                "status": "active",
+                                "not_before": now - 60,
+                                "not_after": now + 86400,
+                            }
+                        },
+                    }
+                }
+            }
+            source_path = d / "independent-verifiers.json"
+            source_path.write_text(json.dumps(source), encoding="utf-8")
+            registry_path = d / "registry-v3.json"
+            anchor_path = d / "anchor-v3.json"
+            args = Namespace(
+                root_private_key=str(root_private), root_public_key=str(root_public),
+                previous_registry=None, previous_anchor=None,
+                verifiers_json=str(source_path), registry_out=str(registry_path),
+                anchor_out=str(anchor_path), sequence=1, valid_days=30,
+                trust_mode="independent_verifier",
+            )
+            with mock.patch.object(admin.getpass, "getpass", return_value=password), \\
+                 contextlib.redirect_stdout(io.StringIO()):
+                admin.cmd_sign_registry(args)
+
+            loaded, error, metadata = load_registry(root_public, registry_path, anchor_path)
+            self.assertIsNone(error)
+            self.assertEqual(metadata["registry_version"], 3)
+            self.assertEqual(metadata["trust_mode"], "independent_verifier")
+            self.assertEqual(
+                loaded["independent-reviewer-role"]["verification_class"],
+                "independent_verifier",
+            )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
