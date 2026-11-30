@@ -1,0 +1,23 @@
+{
+  "verifiers": {
+    "REPLACE_WITH_VERIFIER_ID": {
+      "status": "active",
+      "roles": ["evidence_verifier"],
+      "identity_verification": {
+        "method": "organization_directory",
+        "record_ref": "REPLACE_WITH_REAL_IDENTITY_REVIEW_RECORD",
+        "approved_by": "REPLACE_WITH_REAL_ADMIN_ID",
+        "approved_at": 0
+      },
+      "evidence_types": ["D", "T", "L", "R"],
+      "keys": {
+        "REPLACE_WITH_KEY_ID_PRINTED_BY_TOOL": {
+          "public_key": "REPLACE_WITH_BASE64_RAW_PUBLIC_KEY",
+          "status": "active",
+          "not_before": 0,
+          "not_after": 0
+        }
+      }
+    }
+  }
+}
