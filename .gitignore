@@ -1,3 +1,32 @@
+# Python 环境
+.venv/
+venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
+.mypy_cache/
+
+# 密钥和凭证
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# 数据库及运行文件
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+
+# 本地备份
+*.bak
+*.bak.*
+
+# 临时文件
+*.tmp
+.DS_Store

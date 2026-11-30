@@ -1,0 +1,17 @@
+{
+  "verifiers": {
+    "evidence-verifier-role-001": {
+      "status": "active",
+      "roles": ["evidence_verifier"],
+      "evidence_types": ["D", "T", "L", "R"],
+      "keys": {
+        "REPLACE_WITH_KEY_ID": {
+          "public_key": "REPLACE_WITH_BASE64_RAW_PUBLIC_KEY",
+          "status": "active",
+          "not_before": 0,
+          "not_after": 0
+        }
+      }
+    }
+  }
+}
