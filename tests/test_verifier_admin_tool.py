@@ -180,13 +180,13 @@ class TestOfflineVerifierAdminTool(unittest.TestCase):
             verifier_public = d / "verifier-public.txt"
             password = "unit-test-long-passphrase"
 
-            with mock.patch.object(admin.getpass, "getpass", side_effect=[password, password]), \\
+            with mock.patch.object(admin.getpass, "getpass", side_effect=[password, password]), \
                  contextlib.redirect_stdout(io.StringIO()):
                 admin.cmd_generate_key(
                     Namespace(private_key=str(root_private), public_key=str(root_public)),
                     "根管理员",
                 )
-            with mock.patch.object(admin.getpass, "getpass", side_effect=[password, password]), \\
+            with mock.patch.object(admin.getpass, "getpass", side_effect=[password, password]), \
                  contextlib.redirect_stdout(io.StringIO()):
                 admin.cmd_generate_key(
                     Namespace(private_key=str(verifier_private), public_key=str(verifier_public)),
@@ -233,7 +233,7 @@ class TestOfflineVerifierAdminTool(unittest.TestCase):
                 anchor_out=str(anchor_path), sequence=1, valid_days=30,
                 trust_mode="independent_verifier",
             )
-            with mock.patch.object(admin.getpass, "getpass", return_value=password), \\
+            with mock.patch.object(admin.getpass, "getpass", return_value=password), \
                  contextlib.redirect_stdout(io.StringIO()):
                 admin.cmd_sign_registry(args)
 
